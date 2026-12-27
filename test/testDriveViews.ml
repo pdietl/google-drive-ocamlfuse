@@ -32,11 +32,13 @@ module FakePorts = struct
   let resources = Hashtbl.create 32
   let stats_by_path = Hashtbl.create 16
   let updated_resources = ref []
+  let resource_lookups = ref []
   let resource_with_id_lookups = ref []
   let materialize_response = ref (Return "")
 
   let reset () =
     updated_resources := [];
+    resource_lookups := [];
     resource_with_id_lookups := [];
     materialize_response := Return "";
     Hashtbl.reset resources;
@@ -64,6 +66,7 @@ module FakePorts = struct
   let get_path_in_cache = Drive.get_path_in_cache
 
   let get_resource path trashed =
+    resource_lookups := !resource_lookups @ [ path ];
     match find_resource path trashed with
     | Some resource -> SessionM.return resource
     | None -> Utils.raise_m Drive.File_not_found
@@ -209,6 +212,18 @@ let test_get_attr_lost_and_found_root_uses_mountpoint_stats () =
   assert_equal base_mountpoint_stats.Unix.LargeFile.st_perm
     stat.Unix.LargeFile.st_perm
 
+(* Production lookups refresh stale metadata over the network, so a stat that
+   does not need one must not start one. *)
+let test_get_attr_special_roots_avoid_resource_lookup () =
+  let config = { Config.default with lost_and_found = true } in
+  let runtime = default_runtime ~config () in
+  List.iter
+    (fun path ->
+      FakePorts.reset ();
+      ignore (run_session (Views.get_attr runtime path));
+      assert_equal ~msg:path [] !FakePorts.resource_lookups)
+    [ "/"; "/.Trash"; "/.shared"; "/lost+found" ]
+
 let test_get_attr_regular_file_masks_permissions () =
   FakePorts.reset ();
   let config = { Config.default with umask = 0o022 } in
@@ -324,6 +339,8 @@ let suite =
          >:: test_get_attr_shared_root_is_mountpoint_read_only;
          "test_get_attr_lost_and_found_root_uses_mountpoint_stats"
          >:: test_get_attr_lost_and_found_root_uses_mountpoint_stats;
+         "test_get_attr_special_roots_avoid_resource_lookup"
+         >:: test_get_attr_special_roots_avoid_resource_lookup;
          "test_get_attr_regular_file_masks_permissions"
          >:: test_get_attr_regular_file_masks_permissions;
          "test_get_attr_folder_uses_directory_kind_and_fallback_size"

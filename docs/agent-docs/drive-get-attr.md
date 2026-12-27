@@ -88,14 +88,14 @@ For `"/lost+found"` when that feature is enabled, it returns
 `context.mountpoint_stats` unchanged.
 
 Important consequence: these virtual-root branches do not call `get_resource`
-at all.
+at all, so a `stat` of the mountpoint never waits for a metadata refresh.
 
 ## Ordinary Resource Path
 
-For every non-short-circuited path, `get_attr` builds:
+For every non-short-circuited path, `get_attr` runs:
 
 ```ocaml
-let request_resource =
+let request_resource () =
   get_resource path_in_cache trashed >>= fun resource ->
   ...
   SessionM.return (resource, content_path)

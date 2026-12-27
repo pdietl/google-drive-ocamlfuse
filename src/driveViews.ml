@@ -71,7 +71,7 @@ module Make (P : PORTS) = struct
           mountpoint_stats.Unix.LargeFile.st_perm land 0o555;
       }
     in
-    let request_resource =
+    let request_resource () =
       P.get_resource path_in_cache trashed >>= fun resource ->
       (if
          CacheData.Resource.is_document resource
@@ -91,7 +91,7 @@ module Make (P : PORTS) = struct
     else if P.is_lost_and_found_root path trashed runtime.config then
       SessionM.return mountpoint_stats
     else
-      request_resource >>= fun (resource, content_path) ->
+      request_resource () >>= fun (resource, content_path) ->
       let stat =
         if content_path <> "" && P.file_exists content_path then
           Some (P.stat_file content_path)
